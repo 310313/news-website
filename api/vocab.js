@@ -1,10 +1,23 @@
 // Vercel Serverless Function
 // 輸入：?word=xxx  輸出：該單字的 AI 生成例句 + 中文解釋 + 記憶技巧
 
+const hits = new Map();
+function rateLimited(req, limit, windowMs) {
+  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  const t = Date.now();
+  const a = (hits.get(ip) || []).filter((x) => t - x < windowMs);
+  a.push(t); hits.set(ip, a);
+  return a.length > limit;
+}
+
 module.exports = async (req, res) => {
+  if (rateLimited(req, 30, 10 * 60 * 1000)) {
+    res.status(429).json({ error: "請求太頻繁，請稍後再試" });
+    return;
+  }
   const word = (req.query.word || "").trim();
-  if (!word) {
-    res.status(400).json({ error: "缺少 word 參數" });
+  if (!word || word.length > 40 || !/^[A-Za-z][A-Za-z' -]*$/.test(word)) {
+    res.status(400).json({ error: "請輸入英文單字" });
     return;
   }
 
@@ -41,6 +54,6 @@ module.exports = async (req, res) => {
     res.status(200).json({ word, ...parsed });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "伺服器錯誤，請稍後再試" });
   }
 };

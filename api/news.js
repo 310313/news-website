@@ -224,7 +224,20 @@ ${listing}`;
 
 const IMPORTANCE_ORDER = { 高: 0, 中: 1, 低: 2 };
 
+const hits = new Map();
+function rateLimited(req, limit, windowMs) {
+  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  const t = Date.now();
+  const a = (hits.get(ip) || []).filter((x) => t - x < windowMs);
+  a.push(t); hits.set(ip, a);
+  return a.length > limit;
+}
+
 module.exports = async (req, res) => {
+  if (rateLimited(req, 30, 10 * 60 * 1000)) {
+    res.status(429).json({ error: "請求太頻繁，請稍後再試" });
+    return;
+  }
   const category = req.query.category || OVERVIEW_KEY;
 
   if (category === OVERVIEW_KEY) {
@@ -240,7 +253,7 @@ module.exports = async (req, res) => {
       });
     } catch (err) {
       console.error(err);
-      res.status(500).json({ error: err.message });
+      res.status(500).json({ error: "伺服器錯誤，請稍後再試" });
     }
     return;
   }
@@ -285,6 +298,6 @@ module.exports = async (req, res) => {
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "伺服器錯誤，請稍後再試" });
   }
 };
